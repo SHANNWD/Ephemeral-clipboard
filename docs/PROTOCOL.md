@@ -18,7 +18,7 @@ The protocol runs over WebSocket. The default port is 8765. A public relay must 
 
 Each message is one WebSocket text frame that holds one JSON object. A frame can hold at most 64 KiB (65,536 bytes), and this limit includes the JSON envelope. If a frame is larger, the relay closes the connection with close code 1009.
 
-The secret travels base64-encoded inside the envelope. Base64 makes data one third larger, so one frame carries about 48 KiB of ciphertext.
+The encrypted secret envelope travels base64-encoded inside the JSON `payload`. Base64 makes data one third larger, so one frame carries about 48 KiB of ciphertext.
 
 ## Versions
 
@@ -138,8 +138,12 @@ The two clients send these messages to each other inside `message`. The relay do
 2. The receiver sends `"pake"` with SPAKE2 message B.
 3. The sender sends `"confirm"` with its key confirmation.
 4. The receiver sends `"confirm"` with its key confirmation.
-5. The sender sends `"payload"` with the encrypted secret. The relay forwards it and deletes the room.
+5. The sender sends `"payload"` with the base64-encoded encrypted envelope. The relay forwards it and deletes the room.
 
 If a key confirmation fails, the client stops and sends no payload.
 
-Issue #10 defines the ChaCha20-Poly1305 payload envelope and nonce.
+## Encrypted payload envelope
+
+The sender encrypts the plaintext with ChaCha20-Poly1305 and the 32-byte payload key from SPAKE2. Each payload key encrypts exactly one message, so a random nonce is safe. The envelope is the 12-byte random nonce, then the ciphertext, then the 16-byte authentication tag. The sender base64-encodes the envelope into the `payload` field. The receiver takes the first 12 bytes as the nonce and decrypts the rest.
+
+Both sides use `eclip/v2/<nameplate>` as the associated data. This binds the encrypted payload to this protocol version and room nameplate. Decryption fails if the nonce, ciphertext, tag, protocol version, nameplate, or key has changed.
