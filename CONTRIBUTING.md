@@ -7,7 +7,7 @@ If this is your first contribution, read [Before you start](#before-you-start). 
 ## Before you start
 
 - **Find an issue.** Join the [PulseEngine Discord](https://discord.gg/VU8RUByEeG). Its commission board lists the open issues, and you can ask questions there.
-- **Claim an issue.** Comment on it on GitHub, so that two people do not work on the same thing.
+- **Claim an issue.** Comment on it on GitHub, so that two people do not work on the same thing. You can hold at most two issues at a time. When a pull request for one of them is merged, you can claim another.
 - **Read the plan.** [`docs/project-plan.md`](docs/project-plan.md) defines the scope.
 - **Read the protocol.** [`docs/PROTOCOL.md`](docs/PROTOCOL.md) describes the messages between the client and the relay. Read it before you change either one.
 - **Keep to the scope.** A GUI, a phone client, file transfer and macOS support are out of scope. Put ideas like these in a `v2-ideas` issue. Do not send a pull request for them.
