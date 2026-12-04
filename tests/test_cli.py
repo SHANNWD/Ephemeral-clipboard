@@ -35,5 +35,8 @@ def test_serve_limits_must_be_above_zero() -> None:
     for text in ("-1", "nan", "inf"):
         with pytest.raises(SystemExit):
             build_parser().parse_args(["serve", "--ttl", text])
+    for port in ("0", "65536", "http"):
+        with pytest.raises(SystemExit):
+            build_parser().parse_args(["serve", "--port", port])
     args = build_parser().parse_args(["serve", "--ttl", "0.5", "--max-rooms", "3"])
-    assert (args.ttl, args.max_rooms) == (0.5, 3)
+    assert (args.ttl, args.max_rooms, args.port) == (0.5, 3, 8765)

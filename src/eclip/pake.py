@@ -9,10 +9,12 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from spake2 import SPAKE2_A, SPAKE2_B
 
+from . import protocol
 from .wordlist import parse_code
 
 _SENDER_ID = b"eclip sender"
 _RECEIVER_ID = b"eclip receiver"
+_LABEL = f"eclip/v{protocol.VERSION}"
 
 
 class Role(StrEnum):
@@ -46,7 +48,7 @@ class PakeSession:
             )
 
         self.role = role
-        self._salt = f"eclip/v2/{nameplate}".encode("ascii")
+        self._salt = f"{_LABEL}/{nameplate}".encode("ascii")
         self._started = False
         self._keys: PakeKeys | None = None
 
@@ -66,15 +68,15 @@ class PakeSession:
 
         shared_secret = self._session.finish(peer_message)
         self._keys = PakeKeys(
-            payload_key=self._derive(shared_secret, b"eclip/v2/payload-key"),
-            confirmation_key=self._derive(shared_secret, b"eclip/v2/confirmation-key"),
+            payload_key=self._derive(shared_secret, f"{_LABEL}/payload-key".encode()),
+            confirmation_key=self._derive(shared_secret, f"{_LABEL}/confirmation-key".encode()),
         )
         return self._keys
 
     def confirmation(self) -> bytes:
         """Return this party's role-bound HMAC key confirmation."""
         keys = self._require_keys()
-        message = b"eclip/v2/key-confirmation/" + self.role.value.encode("ascii")
+        message = f"{_LABEL}/key-confirmation/{self.role.value}".encode()
         return hmac.digest(keys.confirmation_key, message, "sha256")
 
     def verify_confirmation(self, peer_role: Role, confirmation: bytes) -> bool:
@@ -82,7 +84,7 @@ class PakeSession:
         if peer_role is self.role:
             raise ValueError("peer role must be different from local role")
         keys = self._require_keys()
-        message = b"eclip/v2/key-confirmation/" + peer_role.value.encode("ascii")
+        message = f"{_LABEL}/key-confirmation/{peer_role.value}".encode()
         expected = hmac.digest(keys.confirmation_key, message, "sha256")
         return hmac.compare_digest(expected, confirmation)
 

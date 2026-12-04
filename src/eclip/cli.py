@@ -22,6 +22,13 @@ def _positive(kind: Callable[[str], T]) -> Callable[[str], T]:
     return parse
 
 
+def _port(text: str) -> int:
+    port = int(text)
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError(f"must be from 1 to 65535, got {text}")
+    return port
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="eclip",
@@ -35,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     receive_parser.add_argument("code", help="The short eclip code.")
     serve_parser = subparsers.add_parser("serve", help="Run the relay.")
     serve_parser.add_argument("--host", default="0.0.0.0")
-    serve_parser.add_argument("--port", type=int, default=8765)
+    serve_parser.add_argument("--port", type=_port, default=8765)
     serve_parser.add_argument(
         "--ttl", type=_positive(float), default=300, help="Connection lifetime in seconds."
     )

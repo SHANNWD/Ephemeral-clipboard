@@ -35,13 +35,13 @@ Each client message has an `action` field.
 `claim` asks for a new room. The relay replies with `claimed`.
 
 ```json
-{"action": "claim", "version": 1}
+{"action": "claim", "version": 2}
 ```
 
 `join` enters the room of a nameplate. The relay replies with `joined` to the receiver and sends `receiver-ready` to the sender.
 
 ```json
-{"action": "join", "nameplate": "7", "version": 1}
+{"action": "join", "nameplate": "7", "version": 2}
 ```
 
 `message` sends data to the other member of the room. The relay forwards `payload` and `payloadType` without changes. The `payload` can be any JSON value. The `nameplate` field is optional. If it is present, it must be the nameplate of your own room.
@@ -75,14 +75,14 @@ After most errors, the connection stays open and the client can try again. After
 
 - `invalid-json`: the frame is not valid JSON. Bad UTF-8, nesting that is too deep, and numbers that are too long also give this error.
 - `invalid-message`: the JSON is not an object, `action` is not a string, or `nameplate` is present and is not a string.
-- `unsupported-version`: a `claim` or `join` has a missing or different version.
-- `unknown-action`: the `action` is not `claim`, `join` or `message`.
+- `unsupported-version`: a `claim`, `join` or `pake-failed` has a missing or different version.
+- `unknown-action`: the `action` is not `claim`, `join`, `message` or `pake-failed`.
 - `already-in-room`: a connection that is already in a room sent `claim` or `join`.
 - `relay-full`: all nameplates are in use.
 - `room-not-found`: no room has this nameplate, or the `join` has no nameplate.
 - `room-full`: the room already has a receiver.
-- `not-in-room`: a connection that is not in a room sent `message`, or the `nameplate` is not its own room.
-- `no-receiver-yet`: the sender sent `message` before a receiver joined.
+- `not-in-room`: a connection that is not in a room sent `message` or `pake-failed`, the `nameplate` is not its own room, or the receiver sent `pake-failed`.
+- `no-receiver-yet`: the sender sent `message` or `pake-failed` before a receiver joined.
 - `too-many-connections`: the IP address has too many open connections.
 - `expired`: the connection reached the end of its lifetime.
 - `too-many-attempts`: the sender reported three failed attempts. The relay closes the room.
