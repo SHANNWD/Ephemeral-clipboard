@@ -120,7 +120,7 @@ Three weeks, one milestone each week. Each week ends with a working, tagged buil
 - [x] SPAKE2 exchange, HKDF, key confirmation, ChaCha20-Poly1305 (#9, #10)
 - [x] `SecureBuffer` for the derived key, with tests (#11)
 - [x] `eclip send` and `eclip receive` (clipboard read and write through `pyperclip` for now) (#12)
-- [ ] Malicious-relay tests: a recording relay cannot recover the code or the plaintext; a changed ciphertext fails
+- [x] Malicious-relay tests: a recording relay cannot recover the code or the plaintext; a changed or replayed ciphertext fails (#13)
 - [ ] Property-based tests with `hypothesis` for the round trip and the protocol parser
 
 ### Week 3: Native clipboard and release (`v1.0.0`)
