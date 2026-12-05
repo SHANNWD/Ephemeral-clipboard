@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from typing import TypeVar
 
 from . import __version__, protocol
+from .client import DEFAULT_RELAY_URL, ClientError, receive_clipboard, send_clipboard
 from .relay import Relay, serve
 
 T = TypeVar("T", int, float)
@@ -37,9 +38,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    subparsers.add_parser("send", help="Send the clipboard contents.")
+    send_parser = subparsers.add_parser("send", help="Send the clipboard contents.")
+    send_parser.add_argument(
+        "--relay",
+        default=DEFAULT_RELAY_URL,
+        help="WebSocket relay URL.",
+    )
     receive_parser = subparsers.add_parser("receive", help="Receive a secret.")
     receive_parser.add_argument("code", help="The short eclip code.")
+    receive_parser.add_argument(
+        "--relay",
+        default=DEFAULT_RELAY_URL,
+        help="WebSocket relay URL.",
+    )
     serve_parser = subparsers.add_parser("serve", help="Run the relay.")
     serve_parser.add_argument("--host", default="0.0.0.0")
     serve_parser.add_argument("--port", type=_port, default=8765)
@@ -57,13 +68,16 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
 
-    if args.command == "send":
-        sys.exit("send: not implemented yet")
-    elif args.command == "receive":
-        sys.exit("receive: not implemented yet")
-    elif args.command == "serve":
-        relay = Relay(args.ttl, args.max_rooms, args.max_ip_connections, args.max_message)
-        asyncio.run(serve(args.host, args.port, relay))
+    try:
+        if args.command == "send":
+            asyncio.run(send_clipboard(args.relay))
+        elif args.command == "receive":
+            asyncio.run(receive_clipboard(args.code, args.relay))
+        elif args.command == "serve":
+            relay = Relay(args.ttl, args.max_rooms, args.max_ip_connections, args.max_message)
+            asyncio.run(serve(args.host, args.port, relay))
+    except ClientError as error:
+        sys.exit(f"eclip: {error}")
 
 
 if __name__ == "__main__":

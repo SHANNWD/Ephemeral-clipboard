@@ -18,7 +18,7 @@
 
 ---
 
-> **Status:** In development. The commands and features below are the planned design for `v1.0.0`. See [`docs/project-plan.md`](docs/project-plan.md).
+> **Status:** In development. The end-to-end `send` and `receive` flow is available; native clipboard support and release packaging are still in progress. See [`docs/project-plan.md`](docs/project-plan.md).
 
 ## Why
 
@@ -26,13 +26,12 @@ You need a password or an API key on another computer. Chat apps and email keep 
 
 Ephemeral Clipboard sends the secret once, encrypted from end to end, and then deletes it everywhere it can.
 
-## How to use it (planned)
+## How to use it
 
 On the first computer:
 
 ```text
 $ eclip send
-Read 32 characters from the clipboard.
 Code: 7-guitar-orbit
 Waiting for receiver… (expires in 4:59)
 ```
@@ -41,7 +40,7 @@ On the second computer:
 
 ```text
 $ eclip receive 7-guitar-orbit
-Received. Copied to the clipboard. It will be cleared in 30 s.
+Received. Copied to the clipboard.
 ```
 
 That is all. The secret is now deleted from the relay.

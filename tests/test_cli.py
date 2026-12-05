@@ -19,13 +19,21 @@ def test_help_lists_subcommands() -> None:
     assert "serve" in result.stdout
 
 
-def test_unfinished_commands_exit_with_error() -> None:
-    result = subprocess.run(
-        [sys.executable, "-m", "eclip.cli", "send"], capture_output=True, text=True
-    )
+def test_send_and_receive_accept_relay_url() -> None:
+    args = build_parser().parse_args(["send", "--relay", "ws://127.0.0.1:8765"])
+    assert args.relay == "ws://127.0.0.1:8765"
 
-    assert result.returncode == 1
-    assert "not implemented" in result.stderr
+    args = build_parser().parse_args(
+        ["receive", "7-guitar-orbit", "--relay", "wss://relay.example"]
+    )
+    assert args.relay == "wss://relay.example"
+
+
+def test_invalid_receive_code_prints_a_safe_error() -> None:
+    from eclip.cli import main
+
+    with pytest.raises(SystemExit, match="Invalid pairing code"):
+        main(["receive", "not-a-code"])
 
 
 def test_serve_limits_must_be_above_zero() -> None:
