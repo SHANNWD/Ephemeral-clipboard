@@ -1,0 +1,58 @@
+name: Ping watcher
+
+# Starts the PulseEngine watcher and refreshes the Discord commission board when something
+# happens here. GitHub drops many scheduled runs, so events keep both up to date.
+# It runs no code from the repo or from a pull request, and it reads no event text, so a
+# pull_request_target trigger is safe here. Each token is limited to Actions on one repo.
+
+on:
+  issues:
+    types: [opened, reopened, closed, assigned, unassigned, labeled, unlabeled]
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+# No concurrency group: a waiting run would replace an older one and lose its event.
+
+jobs:
+  watcher:
+    # His own actions (and the watcher's, which act as him) need no review. CI results on pull
+    # requests always count, even after the watcher pushed a fix as him: a merge may wait on them.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') ||
+      (github.event_name != 'workflow_run' && github.actor != 'Codex-Crusader')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Start the watcher
+        env:
+          TOKEN: ${{ secrets.WATCHER_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "WATCHER_DISPATCH_TOKEN is not set, skipping"; exit 0; fi
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/Codex-Crusader/pulse-watcher/actions/workflows/watcher.yml/dispatches \
+            -d '{"ref":"main","inputs":{"source":"event"}}'
+          echo "watcher started"
+
+  board:
+    # The board shows open issues and who holds them, so only issue changes matter.
+    if: github.event_name == 'issues' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refresh the commission board
+        env:
+          TOKEN: ${{ secrets.BOARD_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "BOARD_DISPATCH_TOKEN is not set, skipping"; exit 0; fi
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/The-Pulse-Engine/.github/actions/workflows/commission-board.yml/dispatches \
+            -d '{"ref":"main"}'
+          echo "board refresh started"
