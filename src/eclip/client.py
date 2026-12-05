@@ -206,9 +206,13 @@ async def send_clipboard(relay_url: str = DEFAULT_RELAY_URL) -> None:
                 raise ClientError("The relay returned an invalid room name.") from None
 
             print(f"Code: {code}")
-            await _wait_for_receiver(websocket)
 
             while True:
+                # Wait inside the loop: after a failed attempt the receiver
+                # disconnects, the relay keeps the room, and the next receiver
+                # triggers another `receiver-ready`.
+                await _wait_for_receiver(websocket)
+
                 session = PakeSession(code, Role.SENDER)
                 await _send_payload(websocket, "pake", session.start())
                 peer_message = await _receive_payload(websocket, "pake")
@@ -273,7 +277,11 @@ async def receive_clipboard(code: str, relay_url: str = DEFAULT_RELAY_URL) -> No
 
                     response = await _receive_response(websocket)
                     if response.get("type") == "attempt-failed":
-                        continue
+                        # Do not retry the same wrong code: that burned all three
+                        # attempts at once and ended the sender's session.
+                        raise ClientError(
+                            "Wrong pairing code. Check the code and run `eclip receive` again."
+                        )
                     if not sender_confirmed:
                         raise ClientError("The sender could not confirm the pairing code.")
                     _expect_type(response, "message")

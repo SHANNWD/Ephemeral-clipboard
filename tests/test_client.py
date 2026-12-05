@@ -65,6 +65,12 @@ async def test_wrong_code_fails_without_sending_or_copying_payload(
     local_relay: tuple[Relay, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """One wrong code fails the receiver and leaves the transfer intact (#41).
+
+    The receiver used to retry the same wrong code three times on its own, which
+    burned every attempt and closed the room. It now stops after the first
+    failure, and the relay keeps the room and the sender for a new receiver.
+    """
     relay, url = local_relay
     copied: list[str] = []
     encrypted: list[bool] = []
@@ -74,6 +80,7 @@ async def test_wrong_code_fails_without_sending_or_copying_payload(
         "eclip.client.generate_code",
         lambda nameplate: f"{nameplate}-guitar-orbit",
     )
+
     original_encrypt = encrypt
 
     def record_encrypt(key: bytes, plaintext: bytes, nameplate: str) -> bytes:
@@ -81,19 +88,31 @@ async def test_wrong_code_fails_without_sending_or_copying_payload(
         return original_encrypt(key, plaintext, nameplate)
 
     monkeypatch.setattr("eclip.client.encrypt", record_encrypt)
+
     sender = asyncio.create_task(send_clipboard(url))
     nameplate = await wait_for_claim(relay)
-    receiver = asyncio.create_task(receive_clipboard(f"{nameplate}-orbit-guitar", url))
-    results = await asyncio.wait_for(
-        asyncio.gather(sender, receiver, return_exceptions=True),
-        timeout=10,
-    )
 
-    assert all(isinstance(result, ClientError) for result in results)
-    assert all("Wrong pairing code" in str(result) for result in results)
+    # A valid but wrong code: the receiver must stop after one failure.
+    with pytest.raises(ClientError, match="Wrong pairing code"):
+        await receive_clipboard(f"{nameplate}-orbit-guitar", url)
+
     assert not encrypted
     assert not copied
-    assert relay.rooms == {}
+    # The sender and the room survive so the transfer can still be completed.
+    # The receiver's socket close is processed by the relay asynchronously, so
+    # wait for it rather than racing it.
+    for _ in range(500):
+        if nameplate in relay.rooms and relay.rooms[nameplate].receiver is None:
+            break
+        await asyncio.sleep(0.01)
+    assert nameplate in relay.rooms
+    assert not sender.done()
+    assert relay.rooms[nameplate].failed_attempts == 1
+    assert relay.rooms[nameplate].receiver is None
+
+    sender.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await sender
 
 
 @pytest.mark.asyncio
@@ -159,4 +178,65 @@ async def test_secret_just_below_limit_sends_through_local_relay(
     await asyncio.wait_for(sender, timeout=10)
 
     assert copied == [secret]
+    assert relay.rooms == {}
+
+
+@pytest.mark.asyncio
+async def test_new_receiver_delivers_after_one_wrong_code(
+    local_relay: tuple[Relay, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#41 Done when: one wrong code, then the right code from a new receiver."""
+    relay, url = local_relay
+    copied: list[str] = []
+    monkeypatch.setattr(pyperclip, "paste", lambda: "the secret")
+    monkeypatch.setattr(pyperclip, "copy", copied.append)
+    monkeypatch.setattr(
+        "eclip.client.generate_code",
+        lambda nameplate: f"{nameplate}-guitar-orbit",
+    )
+
+    sender = asyncio.create_task(send_clipboard(url))
+    nameplate = await wait_for_claim(relay)
+
+    with pytest.raises(ClientError, match="Wrong pairing code"):
+        await receive_clipboard(f"{nameplate}-orbit-guitar", url)
+
+    # A second receiver with the correct code must still get the secret.
+    await asyncio.wait_for(receive_clipboard(f"{nameplate}-guitar-orbit", url), timeout=10)
+    await asyncio.wait_for(sender, timeout=10)
+
+    assert copied == ["the secret"]
+    assert relay.rooms == {}
+
+
+@pytest.mark.asyncio
+async def test_three_wrong_codes_in_total_close_the_room(
+    local_relay: tuple[Relay, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#41 Done when: the three-guess limit spans receivers."""
+    relay, url = local_relay
+    monkeypatch.setattr(pyperclip, "paste", lambda: "the secret")
+    monkeypatch.setattr(pyperclip, "copy", lambda value: None)
+    monkeypatch.setattr(
+        "eclip.client.generate_code",
+        lambda nameplate: f"{nameplate}-guitar-orbit",
+    )
+
+    sender = asyncio.create_task(send_clipboard(url))
+    nameplate = await wait_for_claim(relay)
+
+    for attempt in range(1, 4):
+        with pytest.raises(ClientError, match="Wrong pairing code"):
+            await receive_clipboard(f"{nameplate}-orbit-guitar", url)
+        for _ in range(500):
+            room = relay.rooms.get(nameplate)
+            if room is None or (room.receiver is None and room.failed_attempts >= attempt):
+                break
+            await asyncio.sleep(0.01)
+
+    # The third failure closes the room and ends the sender.
+    with pytest.raises(ClientError, match="Wrong pairing code"):
+        await asyncio.wait_for(sender, timeout=10)
     assert relay.rooms == {}
