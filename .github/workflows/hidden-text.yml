@@ -1,0 +1,50 @@
+name: Hidden text
+
+# Fails a pull request that adds characters a person cannot see on GitHub: direction overrides,
+# zero-width marks and Unicode tag characters. They can make code read differently from what runs
+# (Trojan Source), or hide instructions for an AI reviewer. It reads the diff and the pull request
+# text and runs no code from the pull request. U+200D (the emoji joiner) is allowed.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Look for invisible characters
+        env:
+          # Through env, never inline in the script, so the text cannot change the script.
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_TEXT: "${{ github.event.pull_request.title }}\n${{ github.event.pull_request.body }}"
+        run: |
+          git diff --unified=0 "$BASE"...HEAD > "$RUNNER_TEMP/pr.diff"
+          python3 - "$RUNNER_TEMP/pr.diff" <<'EOF'
+          import os, sys
+          spans = [(0x200B, 0x200C), (0x200E, 0x200F), (0x202A, 0x202E), (0x2060, 0x2064), (0x2066, 0x2069),
+                   (0xFEFF, 0xFEFF), (0xE0000, 0xE007F)]  # written as numbers, so this file holds none of them
+          def hidden(text):
+              return any(lo <= ord(c) <= hi for c in text for lo, hi in spans)
+          bad, path = [], None
+          for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
+              if line.startswith("+++ "):
+                  path = line[6:].rstrip("\n") if line.startswith("+++ b/") else None
+              elif line.startswith("+") and path and hidden(line):
+                  bad.append(f"{path}: {line[1:].strip()[:80]!r}")
+          if hidden(os.environ.get("PR_TEXT", "")):
+              bad.append("the pull request title or description")
+          for b in bad:
+              # repr() keeps each report on one line, so the text cannot start a workflow command.
+              print(f"::error::Invisible characters in {b}")
+          print(f"{len(bad)} places with invisible characters")
+          sys.exit(1 if bad else 0)
+          EOF
