@@ -75,7 +75,7 @@ sequenceDiagram
     Note over C: decrypt, copy to clipboard, clear after 30 s
 ```
 
-Both clients must be online at the same time. The sender waits and shows "Waiting for receiver… (expires in 4:59)".
+Both clients must be online at the same time. The sender waits and shows "Waiting for receiver... (expires in 4:59)".
 
 ---
 

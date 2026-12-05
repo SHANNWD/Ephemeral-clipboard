@@ -126,7 +126,7 @@ async def _wait_for_receiver(websocket: ClientConnection) -> None:
                 raise ClientError("Timed out waiting for a receiver.")
             minutes, seconds = divmod(math.ceil(remaining), 60)
             print(
-                f"\rWaiting for receiver… (expires in {minutes}:{seconds:02})",
+                f"\rWaiting for receiver... (expires in {minutes}:{seconds:02})",
                 end="",
                 flush=True,
             )

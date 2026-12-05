@@ -33,7 +33,7 @@ On the first computer:
 ```text
 $ eclip send
 Code: 7-guitar-orbit
-Waiting for receiver… (expires in 4:59)
+Waiting for receiver... (expires in 4:59)
 ```
 
 On the second computer:
