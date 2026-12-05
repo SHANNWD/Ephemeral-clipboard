@@ -4,6 +4,7 @@ import sys
 import pytest
 
 from eclip.cli import build_parser
+from eclip.client import DEFAULT_RELAY_URL
 
 
 def test_help_lists_subcommands() -> None:
@@ -48,3 +49,33 @@ def test_serve_limits_must_be_above_zero() -> None:
             build_parser().parse_args(["serve", "--port", port])
     args = build_parser().parse_args(["serve", "--ttl", "0.5", "--max-rooms", "3"])
     assert (args.ttl, args.max_rooms, args.port) == (0.5, 3, 8765)
+
+
+def test_relay_defaults_to_the_builtin_relay_without_the_variable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ECLIP_RELAY", raising=False)
+    assert build_parser().parse_args(["send"]).relay == DEFAULT_RELAY_URL
+    assert build_parser().parse_args(["receive", "7-guitar-orbit"]).relay == DEFAULT_RELAY_URL
+
+
+def test_relay_reads_the_eclip_relay_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ECLIP_RELAY", "wss://relay.example")
+    assert build_parser().parse_args(["send"]).relay == "wss://relay.example"
+    assert build_parser().parse_args(["receive", "7-guitar-orbit"]).relay == "wss://relay.example"
+
+
+def test_relay_flag_overrides_the_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ECLIP_RELAY", "wss://relay.example")
+    args = build_parser().parse_args(["send", "--relay", "wss://flag.example"])
+    assert args.relay == "wss://flag.example"
+    args = build_parser().parse_args(["receive", "7-guitar-orbit", "--relay", "wss://flag.example"])
+    assert args.relay == "wss://flag.example"
+
+
+def test_relay_help_mentions_the_variable(capsys: pytest.CaptureFixture[str]) -> None:
+    # The flag lives on the subcommands, so the subparser help is what matters.
+    for argv in (["send", "--help"], ["receive", "--help"]):
+        with pytest.raises(SystemExit):
+            build_parser().parse_args(argv)
+        assert "ECLIP_RELAY" in capsys.readouterr().out

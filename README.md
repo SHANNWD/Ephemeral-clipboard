@@ -92,6 +92,15 @@ Or download a binary from GitHub Releases.
 
 Use `--relay wss://your-relay.example` to select a relay.
 
+Set `ECLIP_RELAY` to make that the default, so you do not have to pass `--relay`
+every time:
+
+```bash
+export ECLIP_RELAY=wss://your-relay.example
+eclip send          # uses the variable
+eclip send --relay wss://other-relay.example   # the flag still wins
+```
+
 ## Compared with magic-wormhole
 
 [magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) uses the same SPAKE2 idea and is the main inspiration. Ephemeral Clipboard is smaller and has a different focus:

@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import math
+import os
 import sys
 from collections.abc import Callable, Sequence
 from typing import TypeVar
@@ -30,6 +31,16 @@ def _port(text: str) -> int:
     return port
 
 
+def _default_relay() -> str:
+    """Relay used when ``--relay`` is absent: ``$ECLIP_RELAY`` or the built-in default.
+
+    Read at parser-build time so the variable is honoured per invocation. An
+    explicit ``--relay`` still wins, because a command-line value overrides an
+    argument default.
+    """
+    return os.environ.get("ECLIP_RELAY") or DEFAULT_RELAY_URL
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="eclip",
@@ -41,15 +52,15 @@ def build_parser() -> argparse.ArgumentParser:
     send_parser = subparsers.add_parser("send", help="Send the clipboard contents.")
     send_parser.add_argument(
         "--relay",
-        default=DEFAULT_RELAY_URL,
-        help="WebSocket relay URL.",
+        default=_default_relay(),
+        help="WebSocket relay URL. Defaults to $ECLIP_RELAY, then the built-in relay.",
     )
     receive_parser = subparsers.add_parser("receive", help="Receive a secret.")
     receive_parser.add_argument("code", help="The short eclip code.")
     receive_parser.add_argument(
         "--relay",
-        default=DEFAULT_RELAY_URL,
-        help="WebSocket relay URL.",
+        default=_default_relay(),
+        help="WebSocket relay URL. Defaults to $ECLIP_RELAY, then the built-in relay.",
     )
     serve_parser = subparsers.add_parser("serve", help="Run the relay.")
     serve_parser.add_argument("--host", default="0.0.0.0")
