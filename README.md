@@ -100,6 +100,7 @@ Use these flags for pipes or SSH sessions without a clipboard. For example,
 `eclip receive --stdout <code>` writes the received text as UTF-8 without adding
 a newline. Use `--stdout` only when you intend to expose the secret to the
 terminal or the program receiving the pipe.
+
 Use `--relay wss://your-relay.example` to select a relay.
 
 Set `ECLIP_RELAY` to make that the default, so you do not have to pass `--relay`
