@@ -13,7 +13,7 @@ on:
   pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review, closed]
   workflow_run:
-    workflows: [CI, Review signal]
+    workflows: [CI]
     types: [completed]
   workflow_dispatch:
 
@@ -24,12 +24,9 @@ jobs:
   watcher:
     # His own actions (and the watcher's, which act as him) need no review. CI results on pull
     # requests always count, even after the watcher pushed a fix as him: a merge may wait on them.
-    # A finished Review signal run means someone else reviewed a pull request.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Review signal' &&
-        github.event.workflow_run.conclusion == 'success') ||
       (github.event_name != 'workflow_run' && github.actor != 'Codex-Crusader')
     runs-on: ubuntu-latest
     timeout-minutes: 2
