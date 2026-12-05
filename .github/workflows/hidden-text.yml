@@ -7,6 +7,8 @@ name: Hidden text
 
 on:
   pull_request:
+    # edited: a description changed after the check passed is checked again.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
