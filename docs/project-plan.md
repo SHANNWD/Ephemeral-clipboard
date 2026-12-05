@@ -96,7 +96,7 @@ Each requirement gets a test.
 | 9 | Clipboard cleared after 30 s, only if it still holds the received value | Secret left on the clipboard; user's newer data deleted |
 | 10 | Clipboard history exclusion on Windows and KDE | Secret saved in clipboard history |
 | 11 | Derived key held in a locked `SecureBuffer` and zeroed after use | Key written to swap or left in memory |
-| 12 | Never log or print payloads, keys or codes | Leaks through logs |
+| 12 | Never log payloads, keys or codes. Never print payloads or keys. Print a code only once, as the sender's `Code:` line | Leaks through logs |
 
 **Known limit:** Python creates copies of the plaintext in normal memory (`str`, `bytes`). These copies cannot be zeroed. `SecureBuffer` protects the key, not the plaintext. Write this in the README threat model.
 
