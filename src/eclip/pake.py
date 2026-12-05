@@ -1,8 +1,11 @@
 """SPAKE2 key agreement and explicit peer key confirmation."""
 
+from __future__ import annotations
+
 import hmac
 from dataclasses import dataclass
 from enum import StrEnum
+from types import TracebackType
 from typing import cast
 
 from cryptography.hazmat.primitives import hashes
@@ -10,6 +13,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from spake2 import SPAKE2_A, SPAKE2_B
 
 from . import protocol
+from .secure_mem import SecureBuffer
 from .wordlist import parse_code
 
 _SENDER_ID = b"eclip sender"
@@ -24,8 +28,25 @@ class Role(StrEnum):
 
 @dataclass(frozen=True)
 class PakeKeys:
-    payload_key: bytes
-    confirmation_key: bytes
+    payload_key: SecureBuffer
+    confirmation_key: SecureBuffer
+
+    def close(self) -> None:
+        try:
+            self.payload_key.close()
+        finally:
+            self.confirmation_key.close()
+
+    def __enter__(self) -> PakeKeys:
+        return self
+
+    def __exit__(
+        self,
+        _exc_type: type[BaseException] | None,
+        _exc_value: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> None:
+        self.close()
 
 
 class PakeSession:
@@ -77,7 +98,7 @@ class PakeSession:
         """Return this party's role-bound HMAC key confirmation."""
         keys = self._require_keys()
         message = f"{_LABEL}/key-confirmation/{self.role.value}".encode()
-        return hmac.digest(keys.confirmation_key, message, "sha256")
+        return hmac.digest(keys.confirmation_key.copy_bytes(), message, "sha256")
 
     def verify_confirmation(self, peer_role: Role, confirmation: bytes) -> bool:
         """Verify the peer's role-bound confirmation in constant time."""
@@ -85,7 +106,7 @@ class PakeSession:
             raise ValueError("peer role must be different from local role")
         keys = self._require_keys()
         message = f"{_LABEL}/key-confirmation/{peer_role.value}".encode()
-        expected = hmac.digest(keys.confirmation_key, message, "sha256")
+        expected = hmac.digest(keys.confirmation_key.copy_bytes(), message, "sha256")
         return hmac.compare_digest(expected, confirmation)
 
     def _require_keys(self) -> PakeKeys:
@@ -93,10 +114,11 @@ class PakeSession:
             raise RuntimeError("SPAKE2 session has not finished")
         return self._keys
 
-    def _derive(self, shared_secret: bytes, info: bytes) -> bytes:
-        return HKDF(
+    def _derive(self, shared_secret: bytes, info: bytes) -> SecureBuffer:
+        derived = HKDF(
             algorithm=hashes.SHA256(),
             length=32,
             salt=self._salt,
             info=info,
         ).derive(shared_secret)
+        return SecureBuffer(derived)

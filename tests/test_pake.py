@@ -23,18 +23,22 @@ def exchange(
 def test_matching_code_derives_keys_and_confirms_both_roles() -> None:
     sender, receiver, sender_keys, receiver_keys = exchange("7-guitar-orbit", "7-guitar-orbit")
 
-    assert sender_keys.payload_key == receiver_keys.payload_key
-    assert sender_keys.confirmation_key == receiver_keys.confirmation_key
-    assert sender_keys.payload_key != sender_keys.confirmation_key
-    assert sender.verify_confirmation(Role.RECEIVER, receiver.confirmation())
-    assert receiver.verify_confirmation(Role.SENDER, sender.confirmation())
+    with sender_keys, receiver_keys:
+        assert sender_keys.payload_key.copy_bytes() == receiver_keys.payload_key.copy_bytes()
+        assert (
+            sender_keys.confirmation_key.copy_bytes() == receiver_keys.confirmation_key.copy_bytes()
+        )
+        assert sender_keys.payload_key.copy_bytes() != sender_keys.confirmation_key.copy_bytes()
+        assert sender.verify_confirmation(Role.RECEIVER, receiver.confirmation())
+        assert receiver.verify_confirmation(Role.SENDER, sender.confirmation())
 
 
 def test_wrong_code_fails_key_confirmation() -> None:
-    sender, receiver, _, _ = exchange("7-guitar-orbit", "7-orbit-guitar")
+    sender, receiver, sender_keys, receiver_keys = exchange("7-guitar-orbit", "7-orbit-guitar")
 
-    assert not sender.verify_confirmation(Role.RECEIVER, receiver.confirmation())
-    assert not receiver.verify_confirmation(Role.SENDER, sender.confirmation())
+    with sender_keys, receiver_keys:
+        assert not sender.verify_confirmation(Role.RECEIVER, receiver.confirmation())
+        assert not receiver.verify_confirmation(Role.SENDER, sender.confirmation())
 
 
 def test_labels_match_the_protocol_spec(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -49,17 +53,21 @@ def test_labels_match_the_protocol_spec(monkeypatch: pytest.MonkeyPatch) -> None
         kdf = HKDF(algorithm=hashes.SHA256(), length=32, salt=b"eclip/v2/7", info=info)
         return kdf.derive(secret)
 
-    assert keys.payload_key == hkdf(b"eclip/v2/payload-key")
-    assert keys.confirmation_key == hkdf(b"eclip/v2/confirmation-key")
-    assert session.confirmation() == hmac.digest(
-        keys.confirmation_key, b"eclip/v2/key-confirmation/sender", "sha256"
-    )
+    with keys:
+        assert keys.payload_key.copy_bytes() == hkdf(b"eclip/v2/payload-key")
+        assert keys.confirmation_key.copy_bytes() == hkdf(b"eclip/v2/confirmation-key")
+        assert session.confirmation() == hmac.digest(
+            keys.confirmation_key.copy_bytes(),
+            b"eclip/v2/key-confirmation/sender",
+            "sha256",
+        )
 
 
 def test_nameplate_is_bound_to_derived_keys() -> None:
-    sender, receiver, _, _ = exchange("7-guitar-orbit", "8-guitar-orbit")
+    sender, receiver, sender_keys, receiver_keys = exchange("7-guitar-orbit", "8-guitar-orbit")
 
-    assert not sender.verify_confirmation(Role.RECEIVER, receiver.confirmation())
+    with sender_keys, receiver_keys:
+        assert not sender.verify_confirmation(Role.RECEIVER, receiver.confirmation())
 
 
 def test_invalid_code_is_rejected() -> None:
