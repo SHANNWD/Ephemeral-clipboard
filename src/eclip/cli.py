@@ -50,6 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     send_parser = subparsers.add_parser("send", help="Send the clipboard contents.")
+    send_parser.add_argument("--stdin", action="store_true", help="Read UTF-8 text from stdin.")
     send_parser.add_argument(
         "--relay",
         default=_default_relay(),
@@ -57,6 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     receive_parser = subparsers.add_parser("receive", help="Receive a secret.")
     receive_parser.add_argument("code", help="The short eclip code.")
+    receive_parser.add_argument("--stdout", action="store_true", help="Write the secret to stdout.")
     receive_parser.add_argument(
         "--relay",
         default=_default_relay(),
@@ -81,9 +83,13 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     try:
         if args.command == "send":
-            asyncio.run(send_clipboard(args.relay))
+            asyncio.run(send_clipboard(args.relay, source=sys.stdin.buffer if args.stdin else None))
         elif args.command == "receive":
-            asyncio.run(receive_clipboard(args.code, args.relay))
+            asyncio.run(
+                receive_clipboard(
+                    args.code, args.relay, output=sys.stdout.buffer if args.stdout else None
+                )
+            )
         elif args.command == "serve":
             relay = Relay(args.ttl, args.max_rooms, args.max_ip_connections, args.max_message)
             asyncio.run(serve(args.host, args.port, relay))

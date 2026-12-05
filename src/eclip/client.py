@@ -7,7 +7,7 @@ import base64
 import binascii
 import json
 import math
-from typing import Any, NoReturn
+from typing import Any, BinaryIO, NoReturn
 
 import pyperclip
 import websockets
@@ -148,14 +148,30 @@ def _finish_session(session: PakeSession, peer_message: bytes) -> PakeKeys:
         raise ClientError("The relay sent invalid key-exchange data.") from None
 
 
-async def send_clipboard(relay_url: str = DEFAULT_RELAY_URL) -> None:
-    """Send the current clipboard text to one receiver."""
-    try:
-        plaintext = pyperclip.paste()
-    except pyperclip.PyperclipException:
-        raise ClientError("Could not read the clipboard.") from None
-    if not plaintext:
-        raise ClientError("The clipboard is empty.")
+async def send_clipboard(
+    relay_url: str = DEFAULT_RELAY_URL, *, source: BinaryIO | None = None
+) -> None:
+    """Send UTF-8 text from the clipboard or an explicit input stream."""
+    if source is None:
+        try:
+            plaintext = pyperclip.paste()
+        except pyperclip.PyperclipException:
+            raise ClientError("Could not read the clipboard.") from None
+        if not plaintext:
+            raise ClientError("The clipboard is empty.")
+    else:
+        try:
+            data = source.read(protocol.MAX_MESSAGE + 1)
+        except OSError:
+            raise ClientError("Could not read standard input.") from None
+        if not data:
+            raise ClientError("Standard input is empty.")
+        if len(data) > protocol.MAX_MESSAGE:
+            raise ClientError("The clipboard contents are too large for one relay message.")
+        try:
+            plaintext = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ClientError("Standard input is not valid UTF-8 text.") from None
 
     try:
         async with websockets.connect(relay_url, max_size=protocol.MAX_MESSAGE) as websocket:
@@ -207,8 +223,10 @@ async def send_clipboard(relay_url: str = DEFAULT_RELAY_URL) -> None:
         raise ClientError("Could not complete the relay connection.") from None
 
 
-async def receive_clipboard(code: str, relay_url: str = DEFAULT_RELAY_URL) -> None:
-    """Receive one encrypted clipboard value and copy it locally."""
+async def receive_clipboard(
+    code: str, relay_url: str = DEFAULT_RELAY_URL, *, output: BinaryIO | None = None
+) -> None:
+    """Copy one received value to the clipboard or write it to an explicit stream."""
     try:
         nameplate, _, _ = parse_code(code)
     except ValueError:
@@ -271,6 +289,13 @@ async def receive_clipboard(code: str, relay_url: str = DEFAULT_RELAY_URL) -> No
                             "The received payload was not valid clipboard text."
                         ) from None
 
+                    if output is not None:
+                        try:
+                            output.write(plaintext_bytes)
+                            output.flush()
+                        except OSError:
+                            raise ClientError("Could not write to standard output.") from None
+                        return
                     try:
                         pyperclip.copy(plaintext)
                     except pyperclip.PyperclipException:

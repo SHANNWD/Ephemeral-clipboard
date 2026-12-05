@@ -88,8 +88,15 @@ Or download a binary from GitHub Releases.
 | --- | --- |
 | `eclip send` | Send the clipboard contents and show a code |
 | `eclip receive <code>` | Receive a secret into the clipboard |
+| `eclip send --stdin` | Read UTF-8 text from standard input |
+| `eclip receive --stdout <code>` | Write only the received text to standard output |
 | `eclip serve` | Run your own relay |
 
+Use these flags for pipes or SSH sessions without a clipboard. For example,
+`cat secret.txt | eclip send --stdin` sends the file's text, and
+`eclip receive --stdout <code>` writes the received text as UTF-8 without adding
+a newline. Use `--stdout` only when you intend to expose the secret to the
+terminal or the program receiving the pipe.
 Use `--relay wss://your-relay.example` to select a relay.
 
 Set `ECLIP_RELAY` to make that the default, so you do not have to pass `--relay`
