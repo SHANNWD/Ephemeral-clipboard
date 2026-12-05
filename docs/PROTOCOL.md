@@ -38,7 +38,7 @@ Each client message has an `action` field.
 {"action": "claim", "version": 2}
 ```
 
-`join` enters the room of a nameplate. The relay replies with `joined` to the receiver and sends `receiver-ready` to the sender.
+`join` enters the room of a nameplate. The relay replies with `joined` to the receiver and sends `receiver-ready` to the sender. A room accepts a new receiver after a failed attempt, as long as fewer than three attempts have failed.
 
 ```json
 {"action": "join", "nameplate": "7", "version": 2}
@@ -56,7 +56,13 @@ Each client message has an `action` field.
 {"action": "pake-failed", "version": 2}
 ```
 
-For the first two attempts, both clients receive `attempt-failed` with the number of attempts remaining. Both clients then drop their SPAKE2 sessions and start again at step 1 of the end-to-end messages, on the same connections. A disconnect deletes the room. For the third attempt, both receive `too-many-attempts` and the room closes.
+For the first two attempts, both clients receive `attempt-failed` with the number of attempts remaining.
+
+The receiver stops after one failure: it reports the wrong code and the user runs `eclip receive` again. The receiver does not retry the same wrong code, because one mistyped code would otherwise use up all three attempts.
+
+When the receiver disconnects after an `attempt-failed`, and the room still has attempts left, the relay keeps the room and the sender, and the next `join` sends a new `receiver-ready` to the sender. The sender then starts a new SPAKE2 run on the same connection. Failed attempts are counted on the room, so the three-guess limit spans receivers: three failures in total close the room, however many receivers produced them.
+
+A receiver disconnect at any other point, and a sender disconnect at any point, deletes the room. For the third attempt, both clients receive `too-many-attempts` and the room closes.
 
 ## Relay messages
 

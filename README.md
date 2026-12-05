@@ -33,13 +33,16 @@ On the first computer:
 ```text
 $ eclip send
 Code: 7-guitar-orbit
-Waiting for receiver… (expires in 4:59)
+Waiting for receiver... (expires in 4:59)
 ```
 
 On the second computer:
 
 ```text
 $ eclip receive 7-guitar-orbit
+# or, to keep the code out of your shell history and the process list:
+$ eclip receive
+Pairing code: 
 Received. Copied to the clipboard.
 ```
 
@@ -87,7 +90,7 @@ Or download a binary from GitHub Releases.
 | Command | Description |
 | --- | --- |
 | `eclip send` | Send the clipboard contents and show a code |
-| `eclip receive <code>` | Receive a secret into the clipboard |
+| `eclip receive [code]` | Receive a secret into the clipboard. Leave the code out to be asked at a prompt instead |
 | `eclip send --stdin` | Read UTF-8 text from standard input |
 | `eclip receive --stdout <code>` | Write only the received text to standard output |
 | `eclip serve` | Run your own relay |

@@ -269,6 +269,37 @@ async def test_payload_without_receiver_keeps_room(relay_url: tuple[Relay, str])
 
 
 @pytest.mark.asyncio
+async def test_receiver_may_leave_only_after_a_failed_attempt(
+    relay_url: tuple[Relay, str],
+) -> None:
+    relay, url = relay_url
+    async with websockets.connect(url) as sender:
+        nameplate = await claim(sender)
+
+        # After a failed attempt the receiver leaves and the room waits for a new one.
+        async with websockets.connect(url) as receiver:
+            await ask(receiver, action="join", nameplate=nameplate, version=VERSION)
+            await sender.recv()  # receiver-ready
+            await sender.send(json.dumps({"action": "pake-failed", "version": VERSION}))
+            await sender.recv()
+            await receiver.recv()
+        for _ in range(50):
+            if relay.rooms[nameplate].receiver is None:
+                break
+            await asyncio.sleep(0.01)
+        assert relay.rooms[nameplate].receiver is None
+        assert relay.rooms[nameplate].failed_attempts == 1
+
+        # A receiver that drops mid-exchange ends the transfer, as before #41.
+        async with websockets.connect(url) as receiver:
+            await ask(receiver, action="join", nameplate=nameplate, version=VERSION)
+            assert json.loads(await sender.recv()) == {"type": "receiver-ready"}
+        await asyncio.wait_for(sender.wait_closed(), timeout=5)
+    assert relay.rooms == {}
+    assert relay.connections == {}
+
+
+@pytest.mark.asyncio
 async def test_sender_disconnect_deletes_room(relay_url: tuple[Relay, str]) -> None:
     relay, url = relay_url
     async with websockets.connect(url) as sender:

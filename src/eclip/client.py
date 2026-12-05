@@ -7,7 +7,9 @@ import base64
 import binascii
 import json
 import math
+import sys
 from typing import Any, BinaryIO, NoReturn
+from urllib.parse import urlparse
 
 import pyperclip
 import websockets
@@ -21,6 +23,20 @@ from .wordlist import generate_code, parse_code
 DEFAULT_RELAY_URL = "ws://127.0.0.1:8765"
 _ROOM_WAIT_SECONDS = 300
 _COUNTDOWN_INTERVAL = 1
+_NONCE_BYTES = 12
+_AUTH_TAG_BYTES = 16
+_LOCAL_RELAY_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def warn_if_insecure_relay(relay_url: str) -> None:
+    """Warn on stderr when connecting to a non-local relay over unencrypted ws://."""
+    parsed = urlparse(relay_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme == "ws" and host not in _LOCAL_RELAY_HOSTS:
+        print(
+            f"Warning: relay URL '{relay_url}' uses unencrypted ws:// instead of wss://.",
+            file=sys.stderr,
+        )
 
 
 class ClientError(Exception):
@@ -124,7 +140,7 @@ async def _wait_for_receiver(websocket: ClientConnection) -> None:
                 raise ClientError("Timed out waiting for a receiver.")
             minutes, seconds = divmod(math.ceil(remaining), 60)
             print(
-                f"\rWaiting for receiver… (expires in {minutes}:{seconds:02})",
+                f"\rWaiting for receiver... (expires in {minutes}:{seconds:02})",
                 end="",
                 flush=True,
             )
@@ -148,10 +164,34 @@ def _finish_session(session: PakeSession, peer_message: bytes) -> PakeKeys:
         raise ClientError("The relay sent invalid key-exchange data.") from None
 
 
+def _payload_message_size(plaintext_bytes: int) -> int:
+    envelope_bytes = plaintext_bytes + _NONCE_BYTES + _AUTH_TAG_BYTES
+    base64_bytes = 4 * ((envelope_bytes + 2) // 3)
+    message = {"action": "message", "payload": "", "payloadType": "payload"}
+    json_overhead = len(json.dumps(message).encode("utf-8"))
+    return json_overhead + base64_bytes
+
+
+def _max_secret_bytes() -> int:
+    low, high = 0, protocol.MAX_MESSAGE
+    while low < high:
+        candidate = (low + high + 1) // 2
+        if _payload_message_size(candidate) <= protocol.MAX_MESSAGE:
+            low = candidate
+        else:
+            high = candidate - 1
+    return low
+
+
+def _format_kb(size: int) -> str:
+    return f"{size / 1024:.1f}".removesuffix(".0") + " KB"
+
+
 async def send_clipboard(
     relay_url: str = DEFAULT_RELAY_URL, *, source: BinaryIO | None = None
 ) -> None:
     """Send UTF-8 text from the clipboard or an explicit input stream."""
+    max_secret_bytes = _max_secret_bytes()
     if source is None:
         try:
             plaintext = pyperclip.paste()
@@ -161,18 +201,29 @@ async def send_clipboard(
             raise ClientError("The clipboard is empty.")
     else:
         try:
-            data = source.read(protocol.MAX_MESSAGE + 1)
+            data = source.read(max_secret_bytes + 1)
         except OSError:
             raise ClientError("Could not read standard input.") from None
         if not data:
             raise ClientError("Standard input is empty.")
-        if len(data) > protocol.MAX_MESSAGE:
-            raise ClientError("The clipboard contents are too large for one relay message.")
+        if len(data) > max_secret_bytes:
+            raise ClientError(
+                f"Standard input is too large; eclip can send at most "
+                f"{_format_kb(max_secret_bytes)}."
+            )
         try:
             plaintext = data.decode("utf-8")
         except UnicodeDecodeError:
             raise ClientError("Standard input is not valid UTF-8 text.") from None
 
+    plaintext_bytes = plaintext.encode("utf-8")
+    if len(plaintext_bytes) > max_secret_bytes:
+        raise ClientError(
+            f"The clipboard holds {_format_kb(len(plaintext_bytes))}, but eclip can send "
+            f"at most {_format_kb(max_secret_bytes)}."
+        )
+
+    warn_if_insecure_relay(relay_url)
     try:
         async with websockets.connect(relay_url, max_size=protocol.MAX_MESSAGE) as websocket:
             await _send_action(
@@ -189,10 +240,13 @@ async def send_clipboard(
                 raise ClientError("The relay returned an invalid room name.") from None
 
             print(f"Code: {code}")
-            await _wait_for_receiver(websocket)
-            plaintext_bytes = plaintext.encode("utf-8")
 
             while True:
+                # Wait inside the loop: after a failed attempt the receiver
+                # disconnects, the relay keeps the room, and the next receiver
+                # triggers another `receiver-ready`.
+                await _wait_for_receiver(websocket)
+
                 session = PakeSession(code, Role.SENDER)
                 await _send_payload(websocket, "pake", session.start())
                 peer_message = await _receive_payload(websocket, "pake")
@@ -232,6 +286,7 @@ async def receive_clipboard(
     except ValueError:
         raise ClientError("Invalid pairing code.") from None
 
+    warn_if_insecure_relay(relay_url)
     try:
         async with websockets.connect(relay_url, max_size=protocol.MAX_MESSAGE) as websocket:
             await _send_action(
@@ -259,7 +314,11 @@ async def receive_clipboard(
 
                     response = await _receive_response(websocket)
                     if response.get("type") == "attempt-failed":
-                        continue
+                        # Do not retry the same wrong code: that burned all three
+                        # attempts at once and ended the sender's session.
+                        raise ClientError(
+                            "Wrong pairing code. Check the code and run `eclip receive` again."
+                        )
                     if not sender_confirmed:
                         raise ClientError("The sender could not confirm the pairing code.")
                     _expect_type(response, "message")
