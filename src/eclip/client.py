@@ -21,6 +21,8 @@ from .wordlist import generate_code, parse_code
 DEFAULT_RELAY_URL = "ws://127.0.0.1:8765"
 _ROOM_WAIT_SECONDS = 300
 _COUNTDOWN_INTERVAL = 1
+_NONCE_BYTES = 12
+_AUTH_TAG_BYTES = 16
 
 
 class ClientError(Exception):
@@ -148,6 +150,29 @@ def _finish_session(session: PakeSession, peer_message: bytes) -> PakeKeys:
         raise ClientError("The relay sent invalid key-exchange data.") from None
 
 
+def _payload_message_size(plaintext_bytes: int) -> int:
+    envelope_bytes = plaintext_bytes + _NONCE_BYTES + _AUTH_TAG_BYTES
+    base64_bytes = 4 * ((envelope_bytes + 2) // 3)
+    message = {"action": "message", "payload": "", "payloadType": "payload"}
+    json_overhead = len(json.dumps(message).encode("utf-8"))
+    return json_overhead + base64_bytes
+
+
+def _max_secret_bytes() -> int:
+    low, high = 0, protocol.MAX_MESSAGE
+    while low < high:
+        candidate = (low + high + 1) // 2
+        if _payload_message_size(candidate) <= protocol.MAX_MESSAGE:
+            low = candidate
+        else:
+            high = candidate - 1
+    return low
+
+
+def _format_kb(size: int) -> str:
+    return f"{size / 1024:.1f}".removesuffix(".0") + " KB"
+
+
 async def send_clipboard(relay_url: str = DEFAULT_RELAY_URL) -> None:
     """Send the current clipboard text to one receiver."""
     try:
@@ -156,6 +181,14 @@ async def send_clipboard(relay_url: str = DEFAULT_RELAY_URL) -> None:
         raise ClientError("Could not read the clipboard.") from None
     if not plaintext:
         raise ClientError("The clipboard is empty.")
+
+    plaintext_bytes = plaintext.encode("utf-8")
+    max_secret_bytes = _max_secret_bytes()
+    if len(plaintext_bytes) > max_secret_bytes:
+        raise ClientError(
+            f"The clipboard holds {_format_kb(len(plaintext_bytes))}, but eclip can send "
+            f"at most {_format_kb(max_secret_bytes)}."
+        )
 
     try:
         async with websockets.connect(relay_url, max_size=protocol.MAX_MESSAGE) as websocket:
@@ -174,7 +207,6 @@ async def send_clipboard(relay_url: str = DEFAULT_RELAY_URL) -> None:
 
             print(f"Code: {code}")
             await _wait_for_receiver(websocket)
-            plaintext_bytes = plaintext.encode("utf-8")
 
             while True:
                 session = PakeSession(code, Role.SENDER)

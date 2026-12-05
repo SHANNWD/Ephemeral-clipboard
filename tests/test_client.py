@@ -5,7 +5,14 @@ import pyperclip
 import pytest
 import pytest_asyncio
 
-from eclip.client import ClientError, receive_clipboard, send_clipboard
+from eclip import protocol
+from eclip.client import (
+    ClientError,
+    _max_secret_bytes,
+    _payload_message_size,
+    receive_clipboard,
+    send_clipboard,
+)
 from eclip.crypto import encrypt
 from eclip.relay import Relay, listen
 
@@ -108,3 +115,48 @@ async def test_missing_room_and_expired_room_have_clear_errors(
     await wait_for_claim(relay)
     with pytest.raises(ClientError, match="relay room expired"):
         await asyncio.wait_for(sender, timeout=3)
+
+
+@pytest.mark.asyncio
+async def test_oversized_secret_is_rejected_before_connecting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(pyperclip, "paste", lambda: "a" * (70 * 1024))
+
+    def unexpected_connect(*args: object, **kwargs: object) -> None:
+        raise AssertionError("relay connection opened before size validation")
+
+    monkeypatch.setattr("eclip.client.websockets.connect", unexpected_connect)
+
+    with pytest.raises(ClientError, match="clipboard holds 70 KB.*at most"):
+        await send_clipboard("ws://example.invalid:8765")
+
+
+def test_payload_limit_accounts_for_base64_and_json_overhead() -> None:
+    maximum = _max_secret_bytes()
+    assert _payload_message_size(maximum) <= protocol.MAX_MESSAGE
+    assert _payload_message_size(maximum + 1) > protocol.MAX_MESSAGE
+
+
+@pytest.mark.asyncio
+async def test_secret_just_below_limit_sends_through_local_relay(
+    local_relay: tuple[Relay, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    relay, url = local_relay
+    secret = "a" * (_max_secret_bytes() - 1)
+    copied: list[str] = []
+    monkeypatch.setattr(pyperclip, "paste", lambda: secret)
+    monkeypatch.setattr(pyperclip, "copy", copied.append)
+    monkeypatch.setattr(
+        "eclip.client.generate_code",
+        lambda nameplate: f"{nameplate}-guitar-orbit",
+    )
+
+    sender = asyncio.create_task(send_clipboard(url))
+    nameplate = await wait_for_claim(relay)
+    await receive_clipboard(f"{nameplate}-guitar-orbit", url)
+    await asyncio.wait_for(sender, timeout=10)
+
+    assert copied == [secret]
+    assert relay.rooms == {}
