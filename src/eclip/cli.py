@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import getpass
 import math
 import os
 import sys
@@ -56,7 +57,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="WebSocket relay URL. Defaults to $ECLIP_RELAY, then the built-in relay.",
     )
     receive_parser = subparsers.add_parser("receive", help="Receive a secret.")
-    receive_parser.add_argument("code", help="The short eclip code.")
+    receive_parser.add_argument(
+        "code",
+        nargs="?",
+        help=(
+            "The short eclip code. Asked at a prompt when omitted, "
+            "so it stays out of shell history."
+        ),
+    )
     receive_parser.add_argument(
         "--relay",
         default=_default_relay(),
@@ -76,6 +84,23 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_code(code: str | None) -> str:
+    """Return the code given on the command line, or ask for it without echoing.
+
+    Passing the code as an argument puts it in the shell history and shows it in
+    the process list while the command runs. Asking with ``getpass`` keeps it
+    out of both. An explicit argument still wins, so scripted use is unchanged.
+    """
+    if code is not None:
+        return code
+    try:
+        return getpass.getpass("Pairing code: ")
+    except EOFError:
+        # Ctrl+D or a closed stdin at the prompt: fail like every other CLI
+        # error instead of letting a traceback escape.
+        raise ClientError("No pairing code given.") from None
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
 
@@ -83,7 +108,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if args.command == "send":
             asyncio.run(send_clipboard(args.relay))
         elif args.command == "receive":
-            asyncio.run(receive_clipboard(args.code, args.relay))
+            asyncio.run(receive_clipboard(_resolve_code(args.code), args.relay))
         elif args.command == "serve":
             relay = Relay(args.ttl, args.max_rooms, args.max_ip_connections, args.max_message)
             asyncio.run(serve(args.host, args.port, relay))

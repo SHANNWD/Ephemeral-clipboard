@@ -40,6 +40,9 @@ On the second computer:
 
 ```text
 $ eclip receive 7-guitar-orbit
+# or, to keep the code out of your shell history and the process list:
+$ eclip receive
+Pairing code: 
 Received. Copied to the clipboard.
 ```
 
@@ -87,7 +90,7 @@ Or download a binary from GitHub Releases.
 | Command | Description |
 | --- | --- |
 | `eclip send` | Send the clipboard contents and show a code |
-| `eclip receive <code>` | Receive a secret into the clipboard |
+| `eclip receive [code]` | Receive a secret into the clipboard. Leave the code out to be asked at a prompt instead |
 | `eclip serve` | Run your own relay |
 
 Use `--relay wss://your-relay.example` to select a relay.
